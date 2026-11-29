@@ -49,8 +49,8 @@
 
 
    %SETs POINTs
-   V_step=2.4; %V
-   V_ramp=2.4; %V
+   V_step=0.4; %V
+   V_ramp=0.4; %V
 
    %Torque de Perturbacion Externa
    TL_per=TL;
@@ -93,7 +93,7 @@
    figure(1)
    pzmap(FdT,'r');
    sgrid on;
-   title("Polos de Lazo Cerrado del Sistema no compensado");
+   title("Polos y Ceros de Lazo Cerrado del Sistema no compensado");
 
    %Lugar de Raices del Sistema
    figure(2)
@@ -102,7 +102,7 @@
 
 
    %Simulaciones de Respuestas Temporales
-   t = 0:0.01:10;
+   t = 0:0.01:20;
    %Entradas de Tension
    u_step = V_step*ones(size(t));
    u_ramp = V_ramp*t;
@@ -161,11 +161,11 @@
    disp('Errores en regimen permanente:')
    disp('------------------------------')
    disp('Para Entrada Escalon:')
-   Kp = dcgain(L)
-   ess_step = 1/(1+Kp)
+   K_p = dcgain(L)
+   ess_step = 1/(1+K_p)
    disp('Para Entrada de Rampa:')
-   Kv = dcgain(minreal(s*L))
-   ess_ramp = 1/Kv
+   K_v = dcgain(minreal(s*L))
+   ess_ramp = 1/K_v
    disp('------------------------------')
    disp('Sobrepasamiento Mp(%):')
    disp('------------------------------')
@@ -196,117 +196,286 @@
  endif
 
 
-   % DISEÑO DEL COMPENSADOR PID
+
+
+
+
+
+
+
+   % DISEÑO DEL COMPENSADOR PID IDEAL
    close all;clc
-   disp('');
-   disp('DISEÑO DEL PID');
-   disp('');
+   disp('')
+   disp('===================================');
+   disp('=======DISEÑO DEL PID IDEAL========');
+   disp('===================================');
 
    polos_LA=pole(L);    %Polos De Lazo Abierto
-   z1=abs(polos_LA(2)) %Ponemos el Cero del Compensador en el Polo dominante de Lazo Abierto para Cancelarlo
+   z1=abs(polos_LA(2)); %Ponemos el Cero del Compensador en el Polo dominante de Lazo Abierto para Cancelarlo
    z2=0.1;
    Kc=1;
 
+   disp('Constantes:');
    Kp=Kc*(z1+z2)
    Ki=Kc*z1*z2
    Kd=Kc
-   %FUNCION DE TRANFERENCIA DEL COMPENSADOR
+   disp('')
+   disp('==========================================================================')
+   disp('================FUNCION DE TRANSFERNCIA DEL PID IDEAL=====================')
+   disp('==========================================================================')
    C=Kp+Ki/s+Kd*s
 
-   % rlocusx(L*C/Kd)
 
-   a = feedback(C*F2,Kpot)
+   disp('')
+   disp('==========================================================================')
+   disp('=========FUNCION DE TRANSFERNCIA DEL SISTEMA CON PID IDEAL================')
+   disp('==========================================================================')
+   FDTC = minreal(feedback(C*F2,Kpot))
+      disp("Polos de Lazo Cerrado:");
+   disp(pole(FDTC));
+   disp("Ceros de Lazo Cerrado:");
+   disp(zero(FDTC));
+   if(isstable(FDTC))
+     disp("El sistema con PID ideal es estable.");
+   else
+     disp("El sistema con PID ideal es inestable.");
 
-   stepinfo(a)
+   endif
 
-   pole(a)
+   %Mapa de Polos de Lazo cerrado
+   figure(5)
+   pzmap(FDTC,'g');
+   sgrid on;
+   title("Polos y Ceros de Lazo con PID ideal");
+   legend('Polos', 'Ceros');
 
-   Comp_s = lsim(a,u_step,t);
-   Comp_r = lsim(a,u_ramp,t);
+   %Lugar de Raices del Sistema
+   figure(6)
+   rlocus(C*L/Kd); grid on; title("LGR con PID ideal");
 
-   figure(5);
+
+
+
+   disp('')
+   disp('==========================================================================')
+   disp('===============ESPECIFICACIONES DEL SISTEMA CON PID IDEAL=================')
+   disp('==========================================================================')
+   info_FDTC=stepinfo(FDTC);
+
+   disp('')
+   disp('Errores en regimen permanente:')
+   disp('------------------------------')
+   disp('Para Entrada Escalon:')
+   K_pIdeal = dcgain(L*C)
+   ess_step_ideal = 1/(1+K_pIdeal)
+   disp('Para Entrada de Rampa:')
+   K_vIdeal = dcgain(minreal(s*L*C))
+   ess_ramp_ideal = 1/K_vIdeal
+
+   disp('')
+   disp('------------------------------')
+   disp('Sobrepasamiento Mp(%):')
+   disp('------------------------------')
+   Mp_ideal=info_FDTC.Overshoot
+
+
+
+   disp('')
+   disp('--------------------------------')
+   disp('Tiempo de Establecimiento ts(s):')
+   disp('--------------------------------')
+   ts_ideal = info_FDTC.SettlingTime
+
+
+   disp('')
+   disp('-------------------------------------')
+   disp('Rechazo a las Pertubaciones Externas:')
+   disp('-------------------------------------')
+   FDTC_per=minreal(P1/(1-(L1+L2*C)));
+   TL_final_ideal=dcgain(TL_eq*FDTC_per)
+   if(TL_final_ideal==0)
+    disp('El Sistema Rechaza las Perturbaciones Externas Constantes');
+   else
+    disp('El Sistema NO Rechaza las Perturbaciones Externas Constantes');
+   endif
+
+
+
+
+   [yc_step,t]= lsim(FDTC,u_step,t);
+   [yc_ramp,t]= lsim(FDTC,u_ramp,t);
+
+   figure(7);
    subplot(2,1,1);
-   plot(t,Comp_s,'r','LineWidth', 1.5); hold on;
+   plot(t,yc_step,'g','LineWidth', 1.5); hold on;
    plot(t, ref_step, '--k', 'LineWidth', 1.2); hold off;
-   grid on; title("Respuesta al Escalon compensada con Perturbacion Constante")
+   grid on; title("Respuesta al Escalon con PID ideal")
    xlabel('Tiempo[s]'); ylabel('Angulo[rad]');
    legend('Respuesta y(t)', 'Referencia r(t)', 'Location', 'southeast');
 
    subplot(2,1,2);
-   plot(t,Comp_r,'r', 'LineWidth', 1.5); hold on;
+   plot(t,yc_ramp,'g', 'LineWidth', 1.5); hold on;
    plot(t, ref_ramp, '--k', 'LineWidth', 1.2); hold off;
-   grid on; title("Respuesta a la Rampa compensada con Perturbacion Constante")
+   grid on; title("Respuesta a la Rampa con PID ideal")
    xlabel('Tiempo[s]'); ylabel('Angulo[rad]');
    legend('Respuesta y(t)', 'Referencia r(t)', 'Location', 'southeast');
 
-   % CÁLCULO DEL PID
-
-   clc
-
-   Kp % = Rf/R
-
-   disp('');
-   disp('Kp');
-   disp('');
-
-   R  = 10e3;
-   Rf = Kp * R
-   Rf = 270e3;
-
-   Kp_real = Rf/R
 
 
-   disp('');
-   Ki % = 1/RC
 
-   disp('');
-   disp('Ki');
-   disp('');
 
-   C  = 680e-9
-   R  = 1/(Ki*C)
-   R  = 560e3
 
-   Ki_real = 1/(R*C)
 
-   disp('');
-   Kd % = RC
+   % CÁLCULO DEL PID REAL
+   disp('')
+   disp('')
+   disp('')
+   disp('===================================');
+   disp('=======DISEÑO DEL PID REAL=========');
+   disp('===================================');
 
-   disp('');
-   disp('Kd');
-   disp('');
 
-   C  = 1e-6
-   R  = 1e6
 
-   Kd_real = R*C
+   disp('Constantes y componentes:');
+   disp('-------------------------');
+   disp('Accion Propocional:');
+   disp('-------------------------');
 
-   %FUNCION DE TRANFERENCIA DEL COMPENSADOR REAL
-   C=Kp_real+Ki_real/s+Kd_real*s
+   Rp= 10e3
+   Rfp = Kp * Rp %Valor Calculado
+   Rfp_real = 270e3 %Valor comercial adoptado
 
-   % rlocusx(L*C/Kd)
+   Kp_real = Rfp_real/Rp
 
-   a = feedback(C*F2,Kpot)
+   disp('')
+   disp('-------------------------');
+   disp('Accion Inegral:');
+   disp('-------------------------');
+   Ci= 680e-9
+   Ri  = 1/(Ki*Ci)
+   Ri_real = 560e3
 
-   stepinfo(a)
+   Ki_real = 1/(Ri_real*Ci)
 
-   pole(a)
+   disp('')
+   disp('-------------------------');
+   disp('Accion Derivativa:');
+   disp('-------------------------');
+   Cd= 1e-6
+   Rd= 1e6
 
-   Comp_s = lsim(a,u_step,t);
-   Comp_r = lsim(a,u_ramp,t);
+   Kd_real = Rd*Cd
 
-   figure(5);
+   disp('')
+   disp('==========================================================================')
+   disp('================FUNCION DE TRANSFERNCIA DEL PID REAL======================')
+   disp('==========================================================================')
+   C_real=Kp_real+Ki_real/s+Kd_real*s
+
+
+   disp('')
+   disp('==========================================================================')
+   disp('=========FUNCION DE TRANSFERNCIA DEL SISTEMA CON PID REAL=================')
+   disp('==========================================================================')
+   FDTC_real = minreal(feedback(C_real*F2,Kpot))
+   disp("Polos de Lazo Cerrado:");
+   disp(pole(FDTC_real));
+   disp("Ceros de Lazo Cerrado:");
+   disp(zero(FDTC_real));
+   if(isstable(FDTC_real))
+     disp("El sistema con PID real es estable.");
+   else
+     disp("El sistema con PID real es inestable.");
+   endif
+
+   %Mapa de Polos de Lazo cerrado
+   figure(8)
+   pzmap(FDTC_real,'g');
+   sgrid on;
+   title("Polos y Ceros de Lazo con PID real");
+   legend('Polos', 'Ceros');
+
+   %Lugar de Raices del Sistema
+   figure(9)
+   rlocus(C_real*L/Kd_real); grid on; title("LGR con PID real");
+
+
+   disp('')
+   disp('==========================================================================')
+   disp('===============ESPECIFICACIONES DEL SISTEMA CON PID REAL=================')
+   disp('==========================================================================')
+   info_FDTC_real=stepinfo(FDTC_real);
+
+   disp('')
+   disp('Errores en regimen permanente:')
+   disp('------------------------------')
+   disp('Para Entrada Escalon:')
+   K_pReal = dcgain(L*C_real)
+   ess_step_Real = 1/(1+K_pReal)
+   disp('Para Entrada de Rampa:')
+   K_vReal = dcgain(minreal(s*L*C_real))
+   ess_ramp_Real = 1/K_vReal
+
+   disp('')
+   disp('------------------------------')
+   disp('Sobrepasamiento Mp(%):')
+   disp('------------------------------')
+   Mp_real=info_FDTC_real.Overshoot
+
+   disp('')
+   disp('--------------------------------')
+   disp('Tiempo de Establecimiento ts(s):')
+   disp('--------------------------------')
+   ts_real = info_FDTC_real.SettlingTime
+
+
+   disp('')
+   disp('-------------------------------------')
+   disp('Rechazo a las Pertubaciones Externas:')
+   disp('-------------------------------------')
+   FDTC_per_Real=minreal(P1/(1-(L1+L2*C_real)));
+   TL_final_Real=dcgain(TL_eq*FDTC_per_Real)
+   if(TL_final_Real==0)
+    disp('El Sistema Rechaza las Perturbaciones Externas Constantes');
+   else
+    disp('El Sistema NO Rechaza las Perturbaciones Externas Constantes');
+   endif
+
+
+
+   [yreal_step,t]= lsim(FDTC_real,u_step,t);
+   [yreal_ramp,t]= lsim(FDTC_real,u_ramp,t);
+   [yreal_per,t]= lsim(FDTC_per_Real,u_per,t);
+
+   figure(10);
    subplot(2,1,1);
-   plot(t,Comp_s,'r','LineWidth', 1.5); hold on;
+   plot(t,yreal_step,'r','LineWidth', 1.5); hold on;
    plot(t, ref_step, '--k', 'LineWidth', 1.2); hold off;
-   grid on; title("Respuesta al Escalon compensada con Perturbacion Constante")
+   grid on; title("Respuesta al Escalon con PID real")
    xlabel('Tiempo[s]'); ylabel('Angulo[rad]');
    legend('Respuesta y(t)', 'Referencia r(t)', 'Location', 'southeast');
 
    subplot(2,1,2);
-   plot(t,Comp_r,'r', 'LineWidth', 1.5); hold on;
+   plot(t,yreal_ramp,'r', 'LineWidth', 1.5); hold on;
    plot(t, ref_ramp, '--k', 'LineWidth', 1.2); hold off;
-   grid on; title("Respuesta a la Rampa compensada con Perturbacion Constante")
+   grid on; title("Respuesta a la Rampa con PID real")
    xlabel('Tiempo[s]'); ylabel('Angulo[rad]');
    legend('Respuesta y(t)', 'Referencia r(t)', 'Location', 'southeast');
+
+
+   figure(11);
+   subplot(2,1,1);
+   plot(t,yreal_step+yreal_per,'r','LineWidth', 1.5); hold on;
+   plot(t, ref_step, '--k', 'LineWidth', 1.2); hold off;
+   grid on; title("Respuesta al Escalon con PID Real y Pertubacion Constante")
+   xlabel('Tiempo[s]'); ylabel('Angulo[rad]');
+   legend('Respuesta y(t)', 'Referencia r(t)', 'Location', 'southeast');
+
+   subplot(2,1,2);
+   plot(t,yreal_ramp+yreal_per,'r', 'LineWidth', 1.5); hold on;
+   plot(t, ref_ramp, '--k', 'LineWidth', 1.2); hold off;
+   grid on; title("Respuesta a la Rampa con PID Real y Pertubacion Constante")
+   xlabel('Tiempo[s]'); ylabel('Angulo[rad]');
+   legend('Respuesta y(t)', 'Referencia r(t)', 'Location', 'southeast');
+
 
