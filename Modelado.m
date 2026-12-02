@@ -197,7 +197,6 @@
 
 
    % DISEÑO DEL COMPENSADOR PID
-   close all;clc
    disp('');
    disp('DISEÑO DEL PID');
    disp('');
@@ -213,7 +212,10 @@
    %FUNCION DE TRANFERENCIA DEL COMPENSADOR
    C=Kp+Ki/s+Kd*s
 
-   % rlocusx(L*C/Kd)
+   %rlocusx(L*C/Kd)
+   %Lugar de Raices del Sistema Compensado
+   figure(5)
+   rlocus(L*C/Kd); grid on; title("LGR del sistema compensado")
 
    a = feedback(C*F2,Kpot)
 
@@ -224,7 +226,7 @@
    Comp_s = lsim(a,u_step,t);
    Comp_r = lsim(a,u_ramp,t);
 
-   figure(5);
+   figure(6);
    subplot(2,1,1);
    plot(t,Comp_s,'r','LineWidth', 1.5); hold on;
    plot(t, ref_step, '--k', 'LineWidth', 1.2); hold off;
@@ -241,7 +243,6 @@
 
    % CÁLCULO DEL PID
 
-   clc
 
    Kp % = Rf/R
 
@@ -295,7 +296,7 @@
    Comp_s = lsim(a,u_step,t);
    Comp_r = lsim(a,u_ramp,t);
 
-   figure(5);
+   figure(7);
    subplot(2,1,1);
    plot(t,Comp_s,'r','LineWidth', 1.5); hold on;
    plot(t, ref_step, '--k', 'LineWidth', 1.2); hold off;
